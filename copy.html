@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Copy to Clipboard</title>
+    <style>
+        /* ===== Reset & Base ===== */
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #f0f4f8;
+            color: #1a2332;
+            padding: 1rem;
+            overflow: hidden;
+        }
+
+        /* ===== Decorative Background Blobs ===== */
+        body::before,
+        body::after {
+            content: '';
+            position: fixed;
+            border-radius: 50%;
+            filter: blur(80px);
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        body::before {
+            width: 400px;
+            height: 400px;
+            top: -120px;
+            left: -120px;
+            background: linear-gradient(135deg, #3b82f6, #7c3aed);
+            opacity: 0.2;
+        }
+
+        body::after {
+            width: 400px;
+            height: 400px;
+            bottom: -120px;
+            right: -120px;
+            background: linear-gradient(135deg, #10b981, #14b8a6);
+            opacity: 0.15;
+        }
+
+        /* ===== Glassmorphism Card ===== */
+        .card {
+            position: relative;
+            z-index: 1;
+            width: 100%;
+            max-width: 440px;
+            padding: 2rem;
+            border-radius: 1rem;
+            background: rgba(255, 255, 255, 0.7);
+            border: 1px solid rgba(255, 255, 255, 0.4);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            box-shadow: 0 20px 60px -15px rgba(26, 35, 50, 0.15);
+            animation: float 6s ease-in-out infinite;
+        }
+
+        .card h1 {
+            font-size: 1.5rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            margin-bottom: 0.25rem;
+        }
+
+        .card p {
+            font-size: 0.875rem;
+            color: #64748b;
+            margin-bottom: 1.5rem;
+        }
+
+        /* ===== Textarea ===== */
+        textarea {
+            width: 100%;
+            resize: none;
+            border-radius: 0.75rem;
+            border: 1px solid #e2e8f0;
+            background: rgba(255, 255, 255, 0.6);
+            padding: 0.75rem 1rem;
+            font-size: 0.875rem;
+            color: #1a2332;
+            font-family: inherit;
+            transition: box-shadow 0.2s;
+            outline: none;
+        }
+
+        textarea:focus {
+            box-shadow: 0 0 0 2px #3b82f6;
+        }
+
+        /* ===== Quick-fill Chips ===== */
+        .chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin: 1rem 0 1.5rem;
+        }
+
+        .chip {
+            padding: 0.375rem 0.75rem;
+            font-size: 0.75rem;
+            font-weight: 500;
+            border-radius: 0.5rem;
+            border: 1px solid #e2e8f0;
+            background: rgba(241, 245, 249, 0.6);
+            color: #64748b;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .chip:hover {
+            border-color: rgba(59, 130, 246, 0.3);
+            color: #1a2332;
+        }
+
+        .chip.active {
+            border-color: rgba(59, 130, 246, 0.4);
+            background: rgba(59, 130, 246, 0.1);
+            color: #3b82f6;
+        }
+
+        /* ===== Copy Button ===== */
+        .btn-wrap {
+            display: flex;
+            justify-content: center;
+            position: relative;
+        }
+
+        .copy-btn {
+            position: relative;
+            overflow: hidden;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.625rem;
+            padding: 0.75rem 1.5rem;
+            border: none;
+            border-radius: 0.75rem;
+            font-size: 0.875rem;
+            font-weight: 600;
+            letter-spacing: 0.02em;
+            color: #fff;
+            background: linear-gradient(135deg, #3b82f6, #7c3aed);
+            cursor: pointer;
+            transition: all 0.3s ease;
+            outline: none;
+        }
+
+        .copy-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 24px -4px rgba(59, 130, 246, 0.4);
+        }
+
+        .copy-btn:active {
+            transform: scale(0.95);
+        }
+
+        .copy-btn:disabled {
+            opacity: 0.4;
+            pointer-events: none;
+        }
+
+        /* Success & Error states */
+        .copy-btn.success {
+            background: linear-gradient(135deg, #059669, #14b8a6);
+            animation: pulse-success 1s ease-in-out 1;
+        }
+
+        .copy-btn.error {
+            background: #ef4444;
+        }
+
+        .copy-btn svg {
+            transition: transform 0.3s;
+        }
+
+        .copy-btn:hover svg {
+            transform: rotate(-8deg);
+        }
+
+        .copy-btn.success svg,
+        .copy-btn.error svg {
+            transform: none;
+        }
+
+        /* Ripple */
+        .ripple {
+            position: absolute;
+            inset: 0;
+            border-radius: 0.75rem;
+            background: rgba(255, 255, 255, 0.3);
+            transform: scale(0);
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .ripple.active {
+            animation: ripple 0.6s ease-out forwards;
+        }
+
+        /* Tooltip */
+        .tooltip {
+            position: absolute;
+            top: -2.5rem;
+            left: 50%;
+            transform: translateX(-50%) translateY(4px);
+            padding: 0.375rem 0.75rem;
+            border-radius: 0.375rem;
+            font-size: 0.75rem;
+            font-weight: 500;
+            color: #fff;
+            white-space: nowrap;
+            pointer-events: none;
+            opacity: 0;
+            z-index: 10;
+        }
+
+        .tooltip.show {
+            animation: tooltip-in 0.2s ease-out forwards;
+        }
+
+        .tooltip.tip-success {
+            background: linear-gradient(135deg, #059669, #14b8a6);
+        }
+
+        .tooltip.tip-error {
+            background: #ef4444;
+        }
+
+        /* Checkmark stroke draw */
+        .checkmark {
+            stroke-dasharray: 24;
+            stroke-dashoffset: 24;
+            animation: checkmark-draw 0.4s ease-out forwards;
+        }
+
+        /* ===== Keyframes ===== */
+        @keyframes float {
+
+            0%,
+            100% {
+                transform: translateY(0);
+            }
+
+            50% {
+                transform: translateY(-8px);
+            }
+        }
+
+        @keyframes ripple {
+            0% {
+                transform: scale(0);
+                opacity: 0.6;
+            }
+
+            100% {
+                transform: scale(4);
+                opacity: 0;
+            }
+        }
+
+        @keyframes tooltip-in {
+            0% {
+                opacity: 0;
+                transform: translateX(-50%) translateY(4px);
+            }
+
+            100% {
+                opacity: 1;
+                transform: translateX(-50%) translateY(0);
+            }
+        }
+
+        @keyframes pulse-success {
+
+            0%,
+            100% {
+                box-shadow: 0 0 0 0 rgba(5, 150, 105, 0.4);
+            }
+
+            50% {
+                box-shadow: 0 0 0 12px rgba(5, 150, 105, 0);
+            }
+        }
+
+        @keyframes checkmark-draw {
+            0% {
+                stroke-dashoffset: 24;
+            }
+
+            100% {
+                stroke-dashoffset: 0;
+            }
+        }
+
+        /* ===== Improved Responsive Design ===== */
+        @media (max-width: 768px) {
+            body {
+                padding: 1rem;
+                overflow-y: auto;
+                /* allow scroll on small screens */
+            }
+
+            .card {
+                padding: 1.5rem;
+                max-width: 100%;
+            }
+
+            .card h1 {
+                font-size: 1.3rem;
+            }
+
+            .card p {
+                font-size: 0.85rem;
+            }
+
+            textarea {
+                font-size: 0.9rem;
+            }
+
+            .copy-btn {
+                width: 100%;
+                /* full width button */
+                justify-content: center;
+            }
+
+            .btn-wrap {
+                width: 100%;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .card {
+                padding: 1.25rem;
+                border-radius: 0.75rem;
+            }
+
+            .card h1 {
+                font-size: 1.1rem;
+            }
+
+            .card p {
+                font-size: 0.8rem;
+            }
+
+            textarea {
+                padding: 0.65rem 0.8rem;
+                font-size: 0.85rem;
+            }
+
+            .chip {
+                font-size: 0.7rem;
+                padding: 0.3rem 0.6rem;
+            }
+
+            .tooltip {
+                font-size: 0.7rem;
+                top: -2.2rem;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- ===== Main Card ===== -->
+    <div class="card">
+        <h1>Copy to Clipboard</h1>
+        <p>Click copy or type your own text below.</p>
+
+        <!-- Text Input -->
+        <textarea id="textInput" rows="3" aria-label="Text to copy"
+            placeholder="Type something to copy…">Hello, World! 🌍</textarea>
+
+
+
+        <!-- Copy Button with Tooltip -->
+        <div class="btn-wrap">
+            <span class="tooltip" id="tooltip" role="status" aria-live="polite"></span>
+            <button class="copy-btn" id="copyBtn" role="button" aria-label="Copy text to clipboard">
+                <span class="ripple" id="ripple"></span>
+                <span id="icon">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                    </svg>
+                </span>
+                <span id="label">Copy</span>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // ===== DOM References =====
+        const textInput = document.getElementById('textInput');
+        const copyBtn = document.getElementById('copyBtn');
+        const iconEl = document.getElementById('icon');
+        const labelEl = document.getElementById('label');
+        const rippleEl = document.getElementById('ripple');
+        const tooltipEl = document.getElementById('tooltip');
+        const chipsWrap = document.getElementById('chips');
+
+        // ===== SVG Icon Templates =====
+        const COPY_ICON = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
+        const CHECK_ICON = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline class="checkmark" points="4 12 10 18 20 6"/></svg>`;
+        const ERROR_ICON = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`;
+
+        let isProcessing = false;
+
+        // ===== Fallback for browsers without Clipboard API =====
+        function fallbackCopy(text) {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.cssText = 'position:fixed;opacity:0';
+            document.body.appendChild(ta);
+            ta.select();
+            try {
+                const ok = document.execCommand('copy');
+                document.body.removeChild(ta);
+                return ok;
+            } catch {
+                document.body.removeChild(ta);
+                return false;
+            }
+        }
+
+        // ===== Show tooltip helper =====
+        function showTooltip(message, type) {
+            tooltipEl.textContent = message;
+            tooltipEl.className = `tooltip show tip-${type}`;
+        }
+
+        // ===== Reset button to default state =====
+        function resetState() {
+            copyBtn.classList.remove('success', 'error');
+            copyBtn.setAttribute('aria-label', 'Copy text to clipboard');
+            iconEl.innerHTML = COPY_ICON;
+            labelEl.textContent = 'Copy';
+            tooltipEl.className = 'tooltip';
+            isProcessing = false;
+        }
+
+        // ===== Copy button click handler =====
+        copyBtn.addEventListener('click', async () => {
+            const text = textInput.value;
+
+            // Prevent rapid clicks or empty input
+            if (isProcessing || !text) return;
+            isProcessing = true;
+
+            // Trigger ripple animation
+            rippleEl.classList.remove('active');
+            void rippleEl.offsetWidth; // force reflow
+            rippleEl.classList.add('active');
+
+            try {
+                // Use modern Clipboard API when available
+                if (navigator.clipboard && window.isSecureContext) {
+                    await navigator.clipboard.writeText(text);
+                } else {
+                    if (!fallbackCopy(text)) throw new Error('Fallback failed');
+                }
+
+                // ✅ Success
+                copyBtn.classList.add('success');
+                copyBtn.setAttribute('aria-label', 'Text copied to clipboard');
+                iconEl.innerHTML = CHECK_ICON;
+                labelEl.textContent = 'Copied!';
+                showTooltip('Copied!', 'success');
+            } catch {
+                // ❌ Error
+                copyBtn.classList.add('error');
+                iconEl.innerHTML = ERROR_ICON;
+                labelEl.textContent = 'Error';
+                showTooltip('Failed to copy', 'error');
+            }
+
+            // Auto-reset after 2 seconds
+            setTimeout(resetState, 2000);
+        });
+
+        // ===== Chip selection handler =====
+        chipsWrap.addEventListener('click', (e) => {
+            const chip = e.target.closest('.chip');
+            if (!chip) return;
+            chipsWrap.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+            chip.classList.add('active');
+            textInput.value = chip.dataset.text;
+        });
+    </script>
+</body>
+
+</html>
